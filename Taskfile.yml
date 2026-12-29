@@ -63,10 +63,42 @@ tasks:
         vars: { PART: major }
 
   publish:
-    desc: Build the next patch installer and save the version on success
+    desc: Build, commit and push the next patch release to GitHub
+    preconditions: &release-checks
+      - sh: test "$(git branch --show-current)" = main
+        msg: Switch to main before publishing.
+      - sh: status=$(git status --porcelain) && test -z "$status"
+        msg: Commit or stash local changes before publishing.
+      - sh: git fetch origin main --tags && test "$(git rev-parse HEAD)" = "$(git rev-parse FETCH_HEAD)"
+        msg: Sync main with origin before publishing.
     cmds:
       - task: bump
         vars: { PART: publish }
+      - task: push-tag
+        vars: { COMMIT_VERSION: 'true' }
+
+  publish:current:
+    desc: Publish the current committed version without incrementing it
+    preconditions: *release-checks
+    cmds:
+      - task: installer
+      - task: push-tag
+
+  push-tag:
+    internal: true
+    vars:
+      RELEASE_VERSION:
+        sh: dotnet msbuild MoveBreak.csproj -getProperty:Version -nologo
+    cmds:
+      - |
+        set -e
+        tag="v{{.RELEASE_VERSION | trim}}"
+        if [ "{{.COMMIT_VERSION | default "false"}}" = true ]; then
+          git commit -m "Release MoveBreak $tag" -- MoveBreak.csproj
+        fi
+        git tag "$tag" HEAD
+        git push --atomic origin main "refs/tags/$tag"
+        echo "Pushed $tag. Check the Release workflow on GitHub for the installer."
 
   bump:
     internal: true
@@ -87,6 +119,9 @@ tasks:
             default { "$($v.Major).$($v.Minor).$($v.Build + 1)" }
           }
           if ("{{.PART}}" -eq "publish") {
+            $existing = git tag --list "v$next"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            if ($existing) { throw "Tag v$next already exists" }
             dotnet publish $path -c Release -p:BuildSetup=true "-p:Version=$next"
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             $file = Get-Item "installer\MoveBreak-Setup-$next.exe"

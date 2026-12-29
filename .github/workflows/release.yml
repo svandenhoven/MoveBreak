@@ -1,0 +1,40 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Build and verify the versioned Windows installer
+        shell: pwsh
+        run: |
+          $version = ([xml](Get-Content MoveBreak.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
+          if ($env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Release tag must match the project version."
+          }
+          dotnet publish MoveBreak.csproj -c Release -p:BuildSetup=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $file = Get-Item "installer\MoveBreak-Setup-$version.exe"
+          if (!$file.Length -or $file.VersionInfo.FileVersion -ne "$version.0") {
+            throw "Unexpected installer version."
+          }
+          "INSTALLER=$($file.FullName)" >> $env:GITHUB_ENV
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME $env:INSTALLER --verify-tag --generate-notes --title "MoveBreak $env:GITHUB_REF_NAME"

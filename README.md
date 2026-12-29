@@ -7,6 +7,9 @@ A small Windows tray app (C# / WPF, .NET 11) that reminds you to move.
 Every hour (configurable) a reminder card pops up with a 1–5 minute routine. An animated coach
 shows each move, and a countdown ring moves you to the next one automatically.
 
+[Download the latest Windows x64 installer](https://github.com/svandenhoven/MoveBreak/releases/latest)
+from the release's **Assets** section.
+
 ## Features
 
 - Runs in the background with a system-tray icon. Double-click the icon to take a break now.
@@ -51,9 +54,13 @@ cleaning a copy that is running.
 ## Versioning and releases
 
 Run `task version` to see the current version from `MoveBreak.csproj`. For a patch
-release, run `task publish`. Starting from 1.0.0, this builds
+release, commit and push your changes to `main`, then run `task publish` on a clean
+working tree. Starting from 1.0.0, this builds
 `installer\MoveBreak-Setup-1.0.1.exe` and saves 1.0.1 only after the installer passes
-the version check. A failed build leaves the project version unchanged.
+the version check. It commits the version change and pushes `main` and `v1.0.1` together.
+The [Release workflow](https://github.com/svandenhoven/MoveBreak/actions/workflows/release.yml)
+then builds from the tag and attaches the verified installer to a GitHub Release.
+Check the workflow for completion. If the workflow fails, rerun it instead of bumping again.
 
 To choose the version separately, run one of these commands, then `task installer`:
 
@@ -61,7 +68,8 @@ To choose the version separately, run one of these commands, then `task installe
 - `task version:minor` changes 1.2.3 to 1.3.0.
 - `task version:major` changes 1.2.3 to 2.0.0.
 
-Don't run `task publish` after a manual bump unless you want another patch increment.
+After a manual bump, commit and push the version change, then use `task publish:current`
+to release that exact version without another increment. Use `task installer` for a local build only.
 Settings shows the running version. When updating, setup shows the installed and incoming versions.
 
 ## Build a Windows installer
