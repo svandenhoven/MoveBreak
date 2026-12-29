@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>MoveBreak</AssemblyName>
+    <RootNamespace>MoveBreak</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Product>MoveBreak</Product>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(BuildSetup)' == 'true'">
+    <AssemblyName>MoveBreak-Setup</AssemblyName>
+    <DefineConstants>$(DefineConstants);MOVEBREAK_SETUP</DefineConstants>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <!-- WPF's mixed-mode DirectWriteForwarder must load from disk on Windows on Arm. -->
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>none</DebugType>
+    <PublishDir>$(MSBuildProjectDirectory)\installer\</PublishDir>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(BuildSetup)' != 'true'">
+    <Compile Remove="Setup\**\*.cs" />
+    <Page Remove="Setup\**\*.xaml" />
+  </ItemGroup>
+
+  <Target Name="VersionInstaller" AfterTargets="Publish" Condition="'$(BuildSetup)' == 'true'">
+    <PropertyGroup>
+      <InstallerFile>$(PublishDir)$(AssemblyName)-$(Version).exe</InstallerFile>
+    </PropertyGroup>
+    <Copy SourceFiles="$(PublishDir)$(AssemblyName).exe" DestinationFiles="$(InstallerFile)" />
+    <Message Importance="high" Text="Ready to distribute: $(InstallerFile)" />
+  </Target>
+
+</Project>

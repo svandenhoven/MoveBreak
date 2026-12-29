@@ -1,0 +1,105 @@
+version: '3'
+
+tasks:
+  default:
+    silent: true
+    cmds:
+      - task --list
+
+  restore:
+    desc: Restore .NET dependencies
+    cmds:
+      - dotnet restore MoveBreak.csproj
+
+  build:
+    desc: Build the Debug app
+    cmds:
+      - dotnet build MoveBreak.csproj -c Debug
+
+  release:
+    desc: Build the Release app
+    cmds:
+      - dotnet build MoveBreak.csproj -c Release
+
+  run:
+    desc: Build and run the Debug app in this terminal
+    cmds:
+      - dotnet run --project MoveBreak.csproj -c Debug
+
+  start:
+    desc: Build and start the Release app in the background
+    cmds:
+      - task: release
+      - powershell.exe -NoProfile -NonInteractive -Command "Start-Process '.\bin\Release\net11.0-windows\MoveBreak.exe'"
+
+  installer:
+    desc: Build the Windows x64 installer at the current version
+    cmds:
+      - dotnet publish MoveBreak.csproj -c Release -p:BuildSetup=true
+      - test -s 'installer\MoveBreak-Setup.exe'
+
+  version:
+    desc: Show the current MoveBreak version
+    silent: true
+    cmds:
+      - dotnet msbuild MoveBreak.csproj -getProperty:Version -nologo
+
+  version:patch:
+    desc: Increment the patch version
+    cmds:
+      - task: bump
+        vars: { PART: patch }
+
+  version:minor:
+    desc: Increment the minor version and reset patch to zero
+    cmds:
+      - task: bump
+        vars: { PART: minor }
+
+  version:major:
+    desc: Increment the major version and reset minor and patch to zero
+    cmds:
+      - task: bump
+        vars: { PART: major }
+
+  publish:
+    desc: Build the next patch installer and save the version on success
+    cmds:
+      - task: bump
+        vars: { PART: publish }
+
+  bump:
+    internal: true
+    silent: true
+    cmds:
+      - |
+        powershell.exe -NoProfile -NonInteractive -Command '
+          $ErrorActionPreference = "Stop"
+          $path = (Resolve-Path MoveBreak.csproj).Path
+          $text = [IO.File]::ReadAllText($path)
+          $pattern = [regex]"<Version>(\d+\.\d+\.\d+)</Version>"
+          $versions = $pattern.Matches($text)
+          if ($versions.Count -ne 1) { throw "Expected one major.minor.patch Version in MoveBreak.csproj" }
+          $v = [version]$versions[0].Groups[1].Value
+          $next = switch ("{{.PART}}") {
+            "major" { "$($v.Major + 1).0.0" }
+            "minor" { "$($v.Major).$($v.Minor + 1).0" }
+            default { "$($v.Major).$($v.Minor).$($v.Build + 1)" }
+          }
+          if ("{{.PART}}" -eq "publish") {
+            dotnet publish $path -c Release -p:BuildSetup=true "-p:Version=$next"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $file = Get-Item "installer\MoveBreak-Setup-$next.exe"
+            if (!$file.Length -or $file.VersionInfo.FileVersion -ne "$next.0") {
+              throw "Installer did not contain the expected version $next"
+            }
+          }
+          [IO.File]::WriteAllText($path, $pattern.Replace($text, "<Version>$next</Version>"))
+          Write-Output "MoveBreak $v -> $next"
+        '
+
+  clean:
+    desc: Clean Debug and Release builds without removing the installer
+    cmds:
+      - dotnet clean MoveBreak.csproj -c Debug
+      - dotnet clean MoveBreak.csproj -c Release
